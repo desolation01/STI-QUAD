@@ -613,6 +613,26 @@ a {
 .person-name:hover {
   color: var(--accent);
 }
+.campus-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.campus-label svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.profile-meta {
+  flex-wrap: wrap;
+}
+.signup-campus {
+  color: var(--muted);
+  font-size: 13px;
+}
 small,
 .byline {
   font-size: 12px;

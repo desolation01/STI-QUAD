@@ -11,7 +11,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Global City"
     },
     {
       "id": 2,
@@ -23,7 +24,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Cubao"
     },
     {
       "id": 3,
@@ -35,7 +37,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Ortigas-Cainta"
     },
     {
       "id": 4,
@@ -47,7 +50,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Caloocan"
     },
     {
       "id": 5,
@@ -59,7 +63,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Baguio"
     },
     {
       "id": 6,
@@ -71,7 +76,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Davao"
     },
     {
       "id": 7,
@@ -83,7 +89,8 @@
       "guest": 0,
       "following": 0,
       "followers": 0,
-      "follows": 0
+      "follows": 0,
+      "campus": "STI College Las Piñas"
     },
     {
       "id": 0,

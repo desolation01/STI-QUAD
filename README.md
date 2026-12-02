@@ -24,9 +24,13 @@ Import the GitHub repository into Vercel. Add the two variables listed in `.env.
 
 To inspect the production build locally, run `npm run build` and `python3 -m http.server 4173 --directory dist`, then open http://localhost:4173. The build includes the publishable client settings in `config.js`. Keep database passwords, JWT signing secrets, and service-role credentials outside the frontend.
 
+A confirmed campus email automatically adds the campus to the student’s profile and post byline. [Campus email formats](docs/campus-email.md)
+
 ## Regression checks
 
 Run `sh tests/database.sh` with PostgreSQL 17 command-line tools on your PATH. It creates a temporary database cluster and checks verified membership, ownership, message and bookmark privacy, and pagination when unrelated students fill the feed.
+
+The load test covers paginated feeds, posts, private messages, and hosted Realtime delivery. [Results and reproduction steps](docs/load-test.md)
 
 ## Assets
 

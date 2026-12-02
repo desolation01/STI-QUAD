@@ -55,3 +55,40 @@ begin
   if jsonb_array_length(timeline->'posts')<>11 or (timeline->>'more')::boolean
     or not (timeline->'posts' @> '[{"id":1}]') then raise exception 'Invalid older page'; end if;
 end $$;
+
+-- A confirmed address supplies the campus. Changing it also updates older posts' author labels.
+reset role;
+insert into auth.users values('00000000-0000-0000-0000-000000000005','fixture@GLOBALCITY.STI.EDU.PH',now());
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',false);
+insert into quad_profiles(name,handle) values('Campus fixture','campus_fixture');
+insert into quad_posts(body,circle) values('Campus label test','Campus Life');
+do $$begin
+  if (select campus from quad_profiles where id=quad_me()) is distinct from 'STI College Global City' then
+    raise exception 'Campus was not assigned at profile creation'; end if;
+  if has_column_privilege('authenticated','public.quad_profiles','campus','UPDATE') then
+    raise exception 'Campus must come from confirmed email'; end if;
+end$$;
+reset role;
+update auth.users set email='fixture@cdo.sti.edu.ph' where id='00000000-0000-0000-0000-000000000005';
+set role authenticated;
+do $$begin
+  if not (quad_timeline('profile',quad_me()::text,0)->'people' @> '[{"handle":"campus_fixture","campus":"STI College Cagayan De Oro"}]') then
+    raise exception 'Timeline did not update campus after email change'; end if;
+end$$;
+reset role;
+update auth.users set email_confirmed_at=null where id='00000000-0000-0000-0000-000000000005';
+do $$begin
+  if (select campus from quad_profiles where handle='campus_fixture') is not null then
+    raise exception 'Unconfirmed account retained campus'; end if;
+end$$;
+set role anon;
+do $$begin
+  if public.quad_campus_for_domain('sjdelmonte.sti.edu.ph') is distinct from 'STI College San Jose Del Monte'
+    or public.quad_campus_for_domain('cubao.sti.ph') is distinct from 'STI College Cubao'
+    or public.quad_campus_for_domain('sti.edu.ph') is not null
+    or public.quad_campus_for_domain('unlisted.sti.edu.ph') is not null
+    or public.quad_campus_for_domain('cubao.sti.edu.ph.example.org') is not null then
+    raise exception 'Campus domain lookup mismatch';
+  end if;
+end$$;

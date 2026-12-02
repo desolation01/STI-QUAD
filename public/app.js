@@ -94,6 +94,11 @@ modal.addEventListener("close", () => {
 
 const who = (id) => state.people.find((p) => p.id === Number(id));
 const mine = () => who(state.me);
+function campusLabel(person, compact = false) {
+  if (!person.campus) return "";
+  const label = compact ? person.campus.replace(/^STI (?:College )?/, "") : person.campus;
+  return `<span class="campus-label" title="${esc(person.campus)}">${icon("location", 13)}${esc(label)}</span>`;
+}
 const circleIcons = ["leaf", "book", "art", "music"];
 const avatar = (p, size = "") =>
   p.avatar
@@ -391,6 +396,7 @@ function postCard(p, attribution = "") {
   const meta =
     '<div class="post-author">' +
     profileLink(author, esc(author.name), "person-name") +
+    campusLabel(author, true) +
     '<span class="byline">@' +
     esc(author.handle) +
     "<i>·</i>" +
@@ -696,6 +702,7 @@ function main() {
         '<div class="profile-meta">' +
         icon("cap", 16) +
         esc(p.major || "Student") +
+        campusLabel(p) +
         '</div><div class="stats"><b>' +
         p.followers +
         "</b> followers <b>" +
@@ -961,7 +968,7 @@ function authForm(register) {
     const profile = register ? profileFields() : "";
     openModal(
       register ? "Create your account" : "Sign in to STI Quad",
-      `<form id="cloud-auth" class="stack-form" data-mode="${register ? "register" : "login"}">${email}${profile}
+      `<form id="cloud-auth" class="stack-form" data-mode="${register ? "register" : "login"}">${email}${register ? '<output id="signup-campus" class="signup-campus" aria-live="polite">Use your campus email to show your school on your profile and posts.</output>' : ""}${profile}
         <label>Password<input name="password" type="password" required maxlength="256" ${register ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>
         ${register ? '<p class="dialog-note">Check your email to verify your account before you post or chat.</p>' : ""}
         <p class="form-error" role="alert"></p><button class="primary">${register ? "Create account" : "Sign in"}</button></form>
@@ -1377,6 +1384,23 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "query") searchTerm = e.target.value;
 });
 document.addEventListener("change", async (e) => {
+  if (e.target.matches('#cloud-auth[data-mode="register"] input[name="email"]')) {
+    const input = e.target, email = input.value.trim();
+    const field = $("#signup-campus");
+    const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+    if (!input.validity.valid || !/^[a-z0-9-]+\.sti\.(edu\.ph|ph)$/.test(domain)) {
+      field.textContent = "This address does not identify an STI campus.";
+      return;
+    }
+    try {
+      const campus = await quadCloud.campusForDomain(domain);
+      if (input.value.trim() === email)
+        field.textContent = campus ? campus + " · Assigned after email verification." : "Campus unrecognized for this address.";
+    } catch {
+      if (input.value.trim() === email) field.textContent = "Campus will be checked after email verification.";
+    }
+    return;
+  }
   if (e.target.id !== "upload" || !e.target.files[0]) return;
   const file = e.target.files[0];
   if (

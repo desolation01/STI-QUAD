@@ -254,6 +254,9 @@ const quadCloud = (() => {
     callbackError,
     load,
     previewState,
+    async campusForDomain(domain) {
+      return unwrap(await client.rpc("quad_campus_for_domain", { mail_domain: domain }));
+    },
     signup,
     login,
     logout,
