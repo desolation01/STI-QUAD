@@ -1,8 +1,9 @@
-insert into auth.users values
-('00000000-0000-0000-0000-000000000001','a@example.test',now()),
-('00000000-0000-0000-0000-000000000002','b@example.test',now()),
-('00000000-0000-0000-0000-000000000003','c@example.test',now()),
-('00000000-0000-0000-0000-000000000004','new@example.test',null);
+alter table auth.users alter column raw_user_meta_data set default '{"quad_course":"BS Information Technology","quad_year":"2nd year"}';
+insert into auth.users(id,email,email_confirmed_at) values
+('00000000-0000-0000-0000-000000000001','a@cubao.sti.edu.ph',now()),
+('00000000-0000-0000-0000-000000000002','b@cubao.sti.edu.ph',now()),
+('00000000-0000-0000-0000-000000000003','c@cubao.sti.edu.ph',now()),
+('00000000-0000-0000-0000-000000000004','new@cubao.sti.edu.ph',null);
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
 do $$begin
@@ -22,7 +23,7 @@ insert into quad_profiles(name,handle) values('C','student_c');
 do $$begin
  if exists(select from quad_messages) or exists(select from quad_reactions where kind='save') or exists(select from storage.objects) then raise exception 'Private data exposed';end if;
  if jsonb_array_length(quad_state()->'messages')<>0 or jsonb_array_length(quad_state()->'posts')<>1 then raise exception 'Bad state';end if;
- update quad_profiles set name='unexpected' where handle='student_a'; if found then raise exception 'Third party edited profile';end if;
+ update quad_profiles set bio='unexpected' where handle='student_a'; if found then raise exception 'Third party edited profile';end if;
 end$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 update quad_messages set seen=true;
@@ -58,7 +59,7 @@ end $$;
 
 -- A confirmed address supplies the campus. Changing it also updates older posts' author labels.
 reset role;
-insert into auth.users values('00000000-0000-0000-0000-000000000005','fixture@GLOBALCITY.STI.EDU.PH',now());
+insert into auth.users(id,email,email_confirmed_at) values('00000000-0000-0000-0000-000000000005','fixture@GLOBALCITY.STI.EDU.PH',now());
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000005',false);
 insert into quad_profiles(name,handle) values('Campus fixture','campus_fixture');
@@ -92,3 +93,74 @@ do $$begin
     raise exception 'Campus domain lookup mismatch';
   end if;
 end$$;
+
+-- Test-only exceptions exercise exact matching without publishing the production list.
+reset role;
+insert into quad_private.registration_exceptions values('approved.fixture@example.test');
+do $$
+declare rejected text; result jsonb;
+begin
+  foreach rejected in array array['bad@example.test','student@sti.edu.ph','student@sti.ph',
+    'student@unknown.sti.edu.ph','student@cubao.sti.edu.ph.example.test',
+    'approved.fixture+campus@example.test','approvedfixture@example.test','a@b@cubao.sti.edu.ph'] loop
+    result=public.quad_before_user_created(jsonb_build_object('user',jsonb_build_object('email',rejected)));
+    if result->'error'->>'http_code' is distinct from '403' then raise exception 'Expected hook rejection'; end if;
+    begin
+      insert into auth.users(id,email,email_confirmed_at) values(gen_random_uuid(),rejected,null);
+      raise exception 'Ineligible address created an account';
+    exception when check_violation then null; end;
+  end loop;
+  if not (quad_registration_details('Approved.Fixture@Example.Test')->>'allowed')::boolean
+     or quad_registration_details('Approved.Fixture@Example.Test')->>'campus' is not null then
+    raise exception 'Exact exception was not accepted'; end if;
+  if quad_registration_details('maria.de_los.santos.123456@cubao.sti.edu.ph')->>'name' <> 'Maria De Los Santos'
+     or quad_registration_details('demo240@example.test')->>'name' <> 'Demo240' then raise exception 'Incorrect name formatting'; end if;
+  insert into auth.users(id,email,email_confirmed_at) values('00000000-0000-0000-0000-000000000006','maria.santos.123456@cubao.sti.ph',now());
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',false);
+insert into quad_profiles(handle) values('email_name');
+do $$begin
+  if not exists(select from quad_profiles where handle='email_name' and name='Maria Santos' and campus='STI College Cubao')
+    or has_column_privilege('authenticated','public.quad_profiles','name','UPDATE')
+    or has_schema_privilege('anon','quad_private','USAGE') then raise exception 'Invalid name or exception-list permissions'; end if;
+end $$;
+reset role;
+update auth.users set email='ana.marie@globalcity.sti.edu.ph' where id='00000000-0000-0000-0000-000000000006';
+do $$begin
+  if not exists(select from quad_profiles where handle='email_name' and name='Ana Marie' and campus='STI College Global City') then
+    raise exception 'Email change failed to update profile'; end if;
+  begin
+    update auth.users set email='student@example.test' where id='00000000-0000-0000-0000-000000000006';
+    raise exception 'Invalid email change accepted';
+  exception when check_violation then null; end;
+end $$;
+
+do $$
+declare data jsonb; result jsonb;
+begin
+  foreach data in array array['{}'::jsonb,'{"quad_year":"2nd year","quad_course":" "}'::jsonb,
+    '{"quad_course":"BSIT","quad_year":"unknown"}'::jsonb] loop
+    result=public.quad_before_user_created(jsonb_build_object('user',jsonb_build_object(
+      'email','person@cubao.sti.edu.ph','user_metadata',data)));
+    if result->'error'->>'http_code' is distinct from '422' then raise exception 'Auth accepted incomplete academics'; end if;
+    begin
+      insert into auth.users(id,email,raw_user_meta_data) values(gen_random_uuid(),'person@cubao.sti.edu.ph',data);
+      raise exception 'Incomplete academics allowed';
+    exception when check_violation then null; end;
+  end loop;
+  if public.quad_before_user_created('{"user":{"email":"approved.fixture@example.test","user_metadata":{"quad_course":"STEM","quad_year":"Grade 11"}}}')<>'{}'::jsonb
+    then raise exception 'Valid signup rejected'; end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',false);
+do $$begin
+  if not (quad_timeline('profile',quad_me()::text,0)->'people' @> '[{"handle":"email_name","major":"BS Information Technology","study_year":"2nd year"}]') then
+    raise exception 'Signup course and year missing from profile'; end if;
+  update quad_profiles set major='Computer Science',study_year='3rd year' where id=quad_me();
+  insert into quad_posts(body,circle) values('From Study Hall','Study Hall');
+  if not (quad_timeline('space','Study Hall',0)->'posts' @> '[{"body":"From Study Hall","circle":"Study Hall"}]') then
+    raise exception 'Post missing from its space'; end if;
+  if quad_timeline('space','Campus Life',0)->'posts' @> '[{"body":"From Study Hall"}]' then
+    raise exception 'Post appeared in the wrong space'; end if;
+end $$;

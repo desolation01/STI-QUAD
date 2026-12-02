@@ -1190,6 +1190,7 @@ small,
 }
 .inline-form input,
 .stack-form input,
+.stack-form select,
 .stack-form textarea,
 .share-field input {
   border: 1px solid var(--line);
@@ -1940,6 +1941,7 @@ dialog {
   }
   .inline-form input,
   .stack-form input,
+  .stack-form select,
   .stack-form textarea,
   .share-field input,
   .compose-input textarea {

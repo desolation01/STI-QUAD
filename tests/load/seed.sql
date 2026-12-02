@@ -1,4 +1,5 @@
-insert into auth.users select md5('quad-fixture-'||g)::uuid,'qa'||g||'@'||(array['cubao','globalcity','cdo','sjdelmonte'])[1+g%4]||'.sti.edu.ph',now() from generate_series(1,500) g;
+alter table auth.users alter column raw_user_meta_data set default '{"quad_course":"BS Information Technology","quad_year":"2nd year"}';
+insert into auth.users(id,email,email_confirmed_at) select md5('quad-fixture-'||g)::uuid,'qa'||g||'@'||(array['cubao','globalcity','cdo','sjdelmonte'])[1+g%4]||'.sti.edu.ph',now() from generate_series(1,500) g;
 insert into public.quad_profiles(owner,handle,name,major,bio)
 select md5('quad-fixture-'||g)::uuid,'student_'||g,'Test student '||g,'Information Technology','Campus load-test fixture.' from generate_series(1,500) g order by g;
 insert into public.quad_posts(uid,body,circle,created) select 1+(g-1)%500, 'Study group meetup #campus '||g, (array['Campus Life','Study Hall','Creative Corner','Campus Events'])[1+g%4],1700000000+g*60 from generate_series(1,5000) g;

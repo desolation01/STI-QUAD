@@ -205,28 +205,22 @@ class Handler(BaseHTTPRequestHandler):
             db.execute("INSERT INTO messages(sender,recipient,body,created) VALUES(?,?,?,?)",(uid,target,value("body",2000),now))
         elif a=="read":
             db.execute("UPDATE messages SET seen=1 WHERE recipient=? AND sender=?",(uid,int(d["target"])))
-        elif a in ("register","login"):
-            import re
+        elif a=="register":
+            raise ValueError("Use the Supabase signup form to register with a verified STI campus email.")
+        elif a=="login":
             handle=value("handle",30).lower()
             password=value("password",256)
-            if a=="register":
-                if not re.fullmatch(r"[a-z0-9_]{3,30}",handle): raise ValueError("Use 3–30 letters, numbers, or underscores for your username")
-                if len(password)<8: raise ValueError("Use at least 8 characters for your password")
-                if not db.execute("SELECT guest FROM users WHERE id=?",(uid,)).fetchone()[0]: raise ValueError("Sign out before creating another account")
-                salt=secrets.token_hex(16)
-                db.execute("UPDATE users SET name=?,handle=?,password=?,guest=0,avatar='' WHERE id=?",(value("name",50),handle,salt+":"+key(password,salt),uid))
-            else:
-                user=db.execute("SELECT id,password FROM users WHERE handle=?",(handle,)).fetchone()
-                if not user or not user["password"]: raise ValueError("Username or password is incorrect")
-                salt,digest=user["password"].split(":")
-                if not hmac.compare_digest(key(password,salt),digest): raise ValueError("Username or password is incorrect")
-                uid=self.token(db,user["id"])
+            user=db.execute("SELECT id,password FROM users WHERE handle=?",(handle,)).fetchone()
+            if not user or not user["password"]: raise ValueError("Username or password is incorrect")
+            salt,digest=user["password"].split(":")
+            if not hmac.compare_digest(key(password,salt),digest): raise ValueError("Username or password is incorrect")
+            uid=self.token(db,user["id"])
         elif a=="logout":
             token=SimpleCookie(self.headers.get("Cookie","")).get("quad_session")
             if token: db.execute("DELETE FROM sessions WHERE token=?",(token.value,))
             uid=self.session(db)
         elif a=="profile":
-            db.execute("UPDATE users SET name=?,major=?,bio=? WHERE id=?",(value("name",50),value("major",50,False),value("bio",220,False),uid))
+            db.execute("UPDATE users SET major=?,bio=? WHERE id=?",(value("major",50,False),value("bio",220,False),uid))
         else: raise ValueError("Unknown action")
         return uid
 

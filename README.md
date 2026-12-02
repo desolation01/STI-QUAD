@@ -6,7 +6,7 @@ A mobile-first campus social network for STI students. Students can publish phot
 
 Copy `.env.example` to `.env` and set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The browser uses only these two public settings. Git ignores the local environment file, SQLite data, uploads, and build output.
 
-Run `python3 server.py` or `npm run dev` and open http://localhost:3000. Python 3.9 or later is required for this local server. Signed-out visitors see sample posts. Registration uses a unique public username, an email address, and a password. Students confirm their email before posting or messaging. Sign-in uses email and password.
+Run `python3 server.py` or `npm run dev` and open http://localhost:3000. Python 3.9 or later is required for this local server. Signed-out visitors see sample posts. Registration requires a recognized campus email or an individually approved address, a unique username, a password, a course or strand, and a year level. Quad derives the display name from the verified mailbox name. Students confirm their email before posting or messaging. Sign-in uses email and password. Each campus space has a Post button that selects the destination automatically.
 
 The previous SQLite prototype is available on localhost at `/?demo=1`. Its accounts, photos, and conversations stay on the local computer. The Vercel build uses Supabase for student accounts and data.
 
@@ -14,7 +14,7 @@ The previous SQLite prototype is available on localhost at `/?demo=1`. Its accou
 
 For a new Supabase project, apply the SQL files in `supabase/migrations` in filename order. They create the Quad tables, private photo bucket, private Realtime channels, row-level security policies, and paginated timelines.
 
-Enable the Email provider and Confirm email in Authentication. Set the Site URL to the eventual production origin and allow the local development origin under Redirect URLs. For student email delivery, configure a transactional email provider through Supabase Auth’s SMTP settings. [Supabase SMTP documentation](https://supabase.com/docs/guides/auth/auth-smtp)
+In Authentication → Hooks, enable the Before User Created hook with the Postgres function `public.quad_before_user_created`. Project owners can maintain exact email exceptions in `quad_private.registration_exceptions`. Keep personal exception addresses outside the repository. Enable the Email provider and Confirm email in Authentication. Set the Site URL to the eventual production origin and allow the local development origin under Redirect URLs. For student email delivery, configure a transactional email provider through Supabase Auth’s SMTP settings. [Supabase SMTP documentation](https://supabase.com/docs/guides/auth/auth-smtp)
 
 Verified students can read campus posts. Students control their own profiles, reactions, follows, and bookmarks. Only the sender and recipient can read a direct message. Photos use signed URLs. Realtime channels carry change notifications, and the database enforces the reader's permissions when the client requests the updated contents.
 

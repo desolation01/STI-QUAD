@@ -474,7 +474,12 @@ function postCard(p, attribution = "") {
     "</article>"
   );
 }
+function activeSpace() {
+  const { page, id } = route();
+  return page === "space" && state.circles.includes(id) ? id : "";
+}
 function composer() {
+  const space = activeSpace();
   return (
     '<form class="composer card" id="compose"><div class="compose-input">' +
     avatar(mine()) +
@@ -493,11 +498,10 @@ function composer() {
     '<div class="compose-tools"><div class="tools-left"><label class="tool" title="Add a photo">' +
     icon("image", 18) +
     '<span>Photo</span><input id="upload" type="file" accept="image/jpeg,image/png,image/webp"></label><button type="button" class="tool" ' +
-    act("topic") +
-    ' title="Choose campus space">' +
+    (space ? 'disabled title="Posting in this space">' : act("topic") + ' title="Choose campus space">') +
     icon("hash", 18) +
     "<span>" +
-    (draftCircle === "Campus Life" ? "Topic" : esc(draftCircle)) +
+    (space ? esc(space) : draftCircle === "Campus Life" ? "Topic" : esc(draftCircle)) +
     '</span></button><button type="button" class="tool emoji-tool" ' +
     act("emoji") +
     ' aria-label="Add emoji">' +
@@ -630,7 +634,7 @@ function showHighlight(pid) {
 
 function composeSheet() {
   openModal(
-    "New post",
+    activeSpace() ? "Post in " + activeSpace() : "New post",
     composer() +
       '<div class="compose-picker"></div><p class="sheet-error" role="alert"></p>',
     "compose-sheet",
@@ -701,7 +705,7 @@ function main() {
         (p.bio ? "<p>" + esc(p.bio) + "</p>" : "") +
         '<div class="profile-meta">' +
         icon("cap", 16) +
-        esc(p.major || "Student") +
+        esc([p.major, p.study_year].filter(Boolean).join(" · ") || "Student") +
         campusLabel(p) +
         '</div><div class="stats"><b>' +
         p.followers +
@@ -723,8 +727,8 @@ function main() {
           ));
   } else if (page === "space") {
     html =
-      heading(id) +
-      '<p class="section-note">Posts from this campus space</p><div class="posts">' +
+      heading(id, activeSpace() ? `<button class="primary" ${act("new-post")} aria-label="Post in ${esc(id)}">${icon("edit", 16)} Post</button>` : "") +
+      '<div class="posts">' +
       feedPosts(state.posts.filter((p) => p.circle === id)) +
       "</div>";
   } else if (page === "post") {
@@ -965,10 +969,10 @@ function authForm(register) {
   if (quadCloud) {
     const email =
       '<label>Email<input name="email" type="email" maxlength="254" required autocomplete="email"></label>';
-    const profile = register ? profileFields() : "";
+    const profile = register ? profileFields() + academicFields() : "";
     openModal(
       register ? "Create your account" : "Sign in to STI Quad",
-      `<form id="cloud-auth" class="stack-form" data-mode="${register ? "register" : "login"}">${email}${register ? '<output id="signup-campus" class="signup-campus" aria-live="polite">Use your campus email to show your school on your profile and posts.</output>' : ""}${profile}
+      `<form id="cloud-auth" class="stack-form" data-mode="${register ? "register" : "login"}">${email}${register ? '<output id="signup-campus" class="signup-campus" aria-live="polite">Use your STI campus email. Your profile name comes from that address.</output>' : ""}${profile}
         <label>Password<input name="password" type="password" required maxlength="256" ${register ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'}></label>
         ${register ? '<p class="dialog-note">Check your email to verify your account before you post or chat.</p>' : ""}
         <p class="form-error" role="alert"></p><button class="primary">${register ? "Create account" : "Sign in"}</button></form>
@@ -977,27 +981,25 @@ function authForm(register) {
     );
     return;
   }
+  if (register) {
+    if (window.QUAD_CONFIG) location.assign("/?signup=1");
+    else openModal("Student registration", '<p class="dialog-note">Connect Supabase to register with a verified STI campus email.</p>');
+    return;
+  }
   openModal(
-    register ? "Create your account" : "Sign in to STI Quad",
-    '<form id="auth-form" data-mode="' +
-      (register ? "register" : "login") +
-      '" class="stack-form">' +
-      (register
-        ? '<label>Name<input name="name" maxlength="50" required autocomplete="name"></label>'
-        : "") +
-      '<label>Username<input name="handle" maxlength="30" ' +
-      (register ? 'minlength="3" pattern="[A-Za-z0-9_]+"' : "") +
-      ' required autocomplete="username"></label><label>Password<input type="password" name="password" ' +
-      (register ? 'minlength="8"' : "") +
-      ' maxlength="256" required autocomplete="' +
-      (register ? "new-password" : "current-password") +
-      '"></label><p class="form-error" role="alert"></p><button class="primary">' +
-      (register ? "Create account" : "Sign in") +
-      "</button></form>",
+    "Sign in to STI Quad",
+    '<form id="auth-form" data-mode="login" class="stack-form"><label>Username<input name="handle" maxlength="30" required autocomplete="username"></label><label>Password<input type="password" name="password" required maxlength="256" autocomplete="current-password"></label><p class="form-error" role="alert"></p><button class="primary">Sign in</button></form>',
   );
 }
 function profileFields() {
-  return '<label>Display name<input name="name" maxlength="50" autocomplete="name" required></label><label>Username<input name="handle" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>';
+  return '<label>Username<input name="handle" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>';
+}
+const yearLevels = ["1st year", "2nd year", "3rd year", "4th year", "5th year", "6th year or above", "Grade 11", "Grade 12"];
+function academicFields(person = {}) {
+  const options = yearLevels.map(year => `<option${year === person.study_year ? " selected" : ""}>${year}</option>`).join("");
+  const course = person.major === "Student" ? "" : person.major || "";
+  return `<label>Course or strand<input name="course" maxlength="50" required value="${esc(course)}" placeholder="e.g. BS Information Technology"></label>
+    <label>Year level<select name="year" required><option value="">Select year level</option>${options}</select></label>`;
 }
 function verificationForm(email = "") {
   openModal(
@@ -1008,7 +1010,7 @@ function verificationForm(email = "") {
 function profileSetup() {
   openModal(
     "Finish your profile",
-    `<form id="claim-profile" class="stack-form"><p class="dialog-note">Choose an available username for your verified account.</p>${profileFields()}<p class="form-error" role="alert"></p><button class="primary">Save profile</button></form><button class="choice" ${act("logout")}>Sign out</button>`,
+    `<form id="claim-profile" class="stack-form"><p class="dialog-note">Complete your student profile to start posting and chatting.</p>${profileFields()}${academicFields()}<p class="form-error" role="alert"></p><button class="primary">Save profile</button></form><button class="choice" ${act("logout")}>Sign out</button>`,
   );
 }
 function passwordForm(recovery) {
@@ -1216,7 +1218,7 @@ document.addEventListener("click", async (e) => {
         "wide",
       );
     else if (a === "new-post") {
-      if (phoneLayout.matches) {
+      if (activeSpace() || phoneLayout.matches) {
         composeSheet();
         $("#post-body").focus();
         return;
@@ -1318,11 +1320,9 @@ document.addEventListener("click", async (e) => {
       const me = mine();
       openModal(
         "Edit profile",
-        '<form id="profile-form" class="stack-form"><label>Name<input name="name" required maxlength="50" value="' +
-          esc(me.name) +
-          '"></label><label>Program or major<input name="major" maxlength="50" value="' +
-          esc(me.major) +
-          '"></label><label>Bio<textarea name="bio" maxlength="220" rows="3">' +
+        '<form id="profile-form" class="stack-form">' +
+          (quadCloud ? academicFields(me) : '<label>Course or strand<input name="major" maxlength="50" value="' + esc(me.major) + '"></label>') +
+          '<label>Bio<textarea name="bio" maxlength="220" rows="3">' +
           esc(me.bio) +
           '</textarea></label><button class="primary">Save profile</button></form>',
       );
@@ -1387,17 +1387,18 @@ document.addEventListener("change", async (e) => {
   if (e.target.matches('#cloud-auth[data-mode="register"] input[name="email"]')) {
     const input = e.target, email = input.value.trim();
     const field = $("#signup-campus");
-    const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
-    if (!input.validity.valid || !/^[a-z0-9-]+\.sti\.(edu\.ph|ph)$/.test(domain)) {
-      field.textContent = "This address does not identify an STI campus.";
+    if (!email || !input.validity.valid) {
+      field.textContent = "Enter a valid STI campus email.";
       return;
     }
     try {
-      const campus = await quadCloud.campusForDomain(domain);
-      if (input.value.trim() === email)
-        field.textContent = campus ? campus + " · Assigned after email verification." : "Campus unrecognized for this address.";
+      const { allowed, campus, name } = await quadCloud.registrationDetails(email);
+      if (input.value.trim() !== email) return;
+      field.textContent = allowed
+        ? [name, campus, "Assigned after email verification."].filter(Boolean).join(" · ")
+        : "Use a recognized STI campus email to register.";
     } catch {
-      if (input.value.trim() === email) field.textContent = "Campus will be checked after email verification.";
+      if (input.value.trim() === email) field.textContent = "Your email will be checked when you register.";
     }
     return;
   }
@@ -1457,10 +1458,12 @@ document.addEventListener("submit", async (e) => {
         $("#post-body").focus();
         return;
       }
+      const space = activeSpace();
+      if (space) quadCloud?.firstPage();
       await update({
         action: "post",
         body: draft,
-        circle: draftCircle,
+        circle: space || draftCircle,
         image: attachment,
       });
       draft = "";
@@ -1471,12 +1474,12 @@ document.addEventListener("submit", async (e) => {
         state = await loadState();
       if (sheetOpen()) {
         close();
-        location.hash = "feed";
+        if (!space) location.hash = "feed";
         window.scrollTo(0, 0);
       }
       render();
       motion($(".posts .post"), "item-arrive");
-      toast("Posted to your campus feed");
+      toast(space ? "Posted to " + space : "Posted to your campus feed");
     } else if (form.id === "reply-form") {
       await update({
         action: "reply",
@@ -1512,7 +1515,7 @@ document.addEventListener("submit", async (e) => {
       await quadCloud.resendVerification(data.email);
       form.querySelector(".form-error").textContent = "Check your inbox for a new confirmation link.";
     } else if (form.id === "claim-profile") {
-      await quadCloud.claim(data.name, data.handle);
+      await quadCloud.claim(data.handle, data.course, data.year);
       state = await loadState();
       close();
       render();
@@ -1585,14 +1588,14 @@ phoneLayout.addEventListener("change", () => {
   const chatDraft = $("#chat-form input")?.value;
   const replyDraft = $("#reply-form input")?.value;
   if (sheetOpen()) close();
-  if (editing && !phoneLayout.matches && route().page !== "feed")
+  if (editing && !phoneLayout.matches && !activeSpace() && route().page !== "feed")
     location.hash = "feed";
   render();
   if (chatDraft && $("#chat-form input"))
     $("#chat-form input").value = chatDraft;
   if (replyDraft && $("#reply-form input"))
     $("#reply-form input").value = replyDraft;
-  if (editing && phoneLayout.matches) composeSheet();
+  if (editing && (phoneLayout.matches || activeSpace())) composeSheet();
 });
 
 function sizeViewport() {
@@ -1685,6 +1688,10 @@ async function loadState() {
     searchTerm = route().page === "search" ? route().id : "";
     render();
     if (state.needsProfile && !modal.open) profileSetup();
+    if (quadCloud && new URLSearchParams(location.search).has("signup")) {
+      history.replaceState(null, "", location.pathname + location.hash);
+      if (!state.identity && !modal.open) authForm(true);
+    }
     await openConversation();
     if (quadCloud) {
       quadCloud.watch(refresh, async (identity) => {

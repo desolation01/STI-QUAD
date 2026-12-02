@@ -75,10 +75,10 @@ const quadCloud = (() => {
     return error;
   }
 
-  async function claim(name, handle) {
+  async function claim(handle, course, year) {
     const { error } = await client
       .from("quad_profiles")
-      .insert({ name: name.trim(), handle: handle.trim().toLowerCase() });
+      .insert({ handle: handle.trim().toLowerCase(), major: course, study_year: year });
     if (error) throw friendlyProfileError(error);
   }
 
@@ -100,11 +100,9 @@ const quadCloud = (() => {
     let snapshot = await readTimeline();
     if (!snapshot) {
       const metadata = session.user.user_metadata;
-      if (/^[a-z0-9_]{3,30}$/.test(metadata.quad_handle || "") &&
-          typeof metadata.quad_name === "string" &&
-          metadata.quad_name.trim().length > 0 && metadata.quad_name.trim().length <= 50) {
+      if (/^[a-z0-9_]{3,30}$/.test(metadata.quad_handle || "") && metadata.quad_course && metadata.quad_year) {
         try {
-          await claim(metadata.quad_name, metadata.quad_handle);
+          await claim(metadata.quad_handle);
         } catch (error) {
           if (!error.message.includes("already taken")) throw error;
         }
@@ -138,8 +136,14 @@ const quadCloud = (() => {
     return snapshot;
   }
 
-  async function signup({ email, password, handle, name }) {
-    if (!name.trim()) throw Error("Enter a display name.");
+  async function registrationDetails(email) {
+    return unwrap(await client.rpc("quad_registration_details", { candidate_email: email.trim() }));
+  }
+
+  async function signup({ email, password, handle, course, year }) {
+    if (!course.trim() || !year) throw Error("Enter your course and select your year level.");
+    const { allowed } = await registrationDetails(email);
+    if (!allowed) throw Error("Use a recognized STI campus email to register.");
     const data = unwrap(
       await client.auth.signUp({
         email: email.trim(),
@@ -148,7 +152,8 @@ const quadCloud = (() => {
           emailRedirectTo: location.origin + "/",
           data: {
             quad_handle: handle.toLowerCase().trim(),
-            quad_name: name.trim(),
+            quad_course: course.trim(),
+            quad_year: year,
           },
         },
       }),
@@ -212,7 +217,7 @@ const quadCloud = (() => {
         return unwrap(
           await client
             .from("quad_profiles")
-            .update({ name: d.name, major: d.major, bio: d.bio })
+            .update({ major: d.course.trim(), study_year: d.year, bio: d.bio })
             .eq("id", state.me),
         );
       case "reply":
@@ -254,9 +259,7 @@ const quadCloud = (() => {
     callbackError,
     load,
     previewState,
-    async campusForDomain(domain) {
-      return unwrap(await client.rpc("quad_campus_for_domain", { mail_domain: domain }));
-    },
+    registrationDetails,
     signup,
     login,
     logout,
@@ -272,6 +275,9 @@ const quadCloud = (() => {
     watch(onChange, onIdentity) {
       changed = onChange;
       identityChanged = onIdentity;
+    },
+    firstPage() {
+      pageOffset = 0;
     },
     page(direction) {
       pageOffset = Math.max(0, pageOffset + direction * 50);
