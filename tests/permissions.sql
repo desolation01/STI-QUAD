@@ -181,3 +181,24 @@ update quad_private.action_limits set started_at=now()-interval '61 seconds'
 where account_id='00000000-0000-0000-0000-000000000006' and action='quad_posts';
 set role authenticated;
 insert into quad_posts(body,circle) values('Window reopened','Study Hall');
+
+-- Profile images survive refresh, can be viewed by peers, and remain owner-editable.
+do $$
+declare path text := auth.uid()::text || '/profile/' || gen_random_uuid()::text || '.jpg';
+begin
+  insert into storage.objects(bucket_id,name) values('quad-photos',path);
+  update quad_profiles set avatar_path=path,banner_path=path,bio='Updated bio' where id=quad_me();
+  if not exists(select from jsonb_array_elements(quad_timeline('profile',quad_me()::text,0)->'people') p
+    where p->>'avatar_path'=path and p->>'banner_path'=path and p->>'bio'='Updated bio')
+    then raise exception 'Profile media missing'; end if;
+  delete from storage.objects where name=path;
+  if found then raise exception 'Active photo deleted'; end if;
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',true);
+  if not exists(select from storage.objects where name=path) then raise exception 'Peer cannot view profile image'; end if;
+  update quad_profiles set banner_path='' where avatar_path=path;
+  if found then raise exception 'Peer edited another banner'; end if;
+  perform set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',true);
+  update quad_profiles set avatar_path='',banner_path='' where id=quad_me();
+  delete from storage.objects where name=path;
+  if not found then raise exception 'Replaced photo retained'; end if;
+end $$;

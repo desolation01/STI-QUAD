@@ -101,12 +101,10 @@ function campusLabel(person, compact = false) {
 }
 const circleIcons = ["leaf", "book", "art", "music"];
 const avatar = (p, size = "") =>
-  p.avatar
+  p.avatarUrl || p.avatar
     ? '<img class="avatar ' +
       size +
-      '" src="/assets/' +
-      esc(p.avatar) +
-      '.jpg" alt="">'
+      '" src="' + esc(p.avatarUrl || "/assets/" + p.avatar + ".jpg") + '" alt="">'
     : '<span class="avatar initials ' +
       size +
       '">' +
@@ -684,7 +682,7 @@ function main() {
     html = !p
       ? empty("user", "Profile unavailable", "Choose a student from Explore.")
       : heading(p.id === state.me ? "My Profile" : "Student Profile") +
-        '<section class="card profile-card"><div class="cover"><span></span></div><div class="profile-content">' +
+        '<section class="card profile-card"><div class="cover">' + (p.bannerUrl ? '<img src="' + esc(p.bannerUrl) + '" alt="Profile banner">' : '') + '</div><div class="profile-content">' +
         avatar(p, "large") +
         '<div class="profile-actions">' +
         (p.id === state.me
@@ -1321,6 +1319,7 @@ document.addEventListener("click", async (e) => {
       openModal(
         "Edit profile",
         '<form id="profile-form" class="stack-form">' +
+          (quadCloud ? '<label>Profile photo<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp"></label><label>Profile banner<input type="file" name="banner" accept="image/jpeg,image/png,image/webp"></label><small>JPG, PNG or WebP, up to 5 MB each.</small>' : '') +
           (quadCloud ? academicFields(me) : '<label>Course or strand<input name="major" maxlength="50" value="' + esc(me.major) + '"></label>') +
           '<label>Bio<textarea name="bio" maxlength="220" rows="3">' +
           esc(me.bio) +

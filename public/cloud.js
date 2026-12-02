@@ -112,7 +112,7 @@ const quadCloud = (() => {
         return { ...(await previewState()), needsProfile: true, identity: uid };
     }
     const paths = [
-      ...new Set(snapshot.posts.map((p) => p.image_path).filter(Boolean)),
+      ...new Set([...snapshot.posts.map((p) => p.image_path), ...snapshot.people.flatMap(p => [p.avatar_path,p.banner_path])].filter(Boolean)),
     ];
     const missing = paths.filter(
       (path) =>
@@ -129,6 +129,10 @@ const quadCloud = (() => {
     }
     for (const post of snapshot.posts)
       post.image = imageCache.get(post.image_path)?.url || "";
+    for (const person of snapshot.people) {
+      person.avatarUrl = imageCache.get(person.avatar_path)?.url;
+      person.bannerUrl = imageCache.get(person.banner_path)?.url;
+    }
     snapshot.identity = uid;
     snapshot.pageOffset = params.page_offset;
     snapshot.timelineKey = key;
@@ -198,6 +202,36 @@ const quadCloud = (() => {
     if (result.error && path) await photos.remove([path]);
     unwrap(result);
   }
+  async function saveProfile(d, state) {
+    const fields = { major: d.course.trim(), study_year: d.year, bio: d.bio };
+    const previous = state.people.find(p => p.id === state.me);
+    const added = [], replaced = [];
+    try {
+      for (const kind of ["avatar", "banner"]) {
+        const file = d[kind];
+        if (!file?.name) continue;
+        const ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[file.type];
+        if (!ext || !file.size || file.size > 5000000)
+          throw Error("Choose a JPG, PNG or WebP up to 5 MB.");
+        const path = state.identity + "/profile/" + crypto.randomUUID() + "." + ext;
+        unwrap(await photos.upload(path, file, { contentType: file.type }));
+        added.push(path);
+        const column = kind + "_path";
+        fields[column] = path;
+        if (previous[column]) replaced.push(previous[column]);
+      }
+      let change = client.from("quad_profiles").update(fields).eq("id", state.me);
+      for (const col of ["avatar_path", "banner_path"]) {
+        if (col in fields) change = change.eq(col, previous[col] || "");
+      }
+      if (!unwrap(await change.select("id")).length)
+        throw Error("Your profile changed on another device. Reopen it and try again.");
+    } catch (error) {
+      if (added.length) await photos.remove(added);
+      throw error;
+    }
+    if (replaced.length) await photos.remove(replaced);
+  }
   async function toggle(table, values, enabled) {
     if (!enabled) {
       unwrap(await client.from(table).delete().match(values));
@@ -214,12 +248,7 @@ const quadCloud = (() => {
       case "post":
         return publish(d, state.identity);
       case "profile":
-        return unwrap(
-          await client
-            .from("quad_profiles")
-            .update({ major: d.course.trim(), study_year: d.year, bio: d.bio })
-            .eq("id", state.me),
-        );
+        return saveProfile(d, state);
       case "reply":
         return unwrap(
           await client
