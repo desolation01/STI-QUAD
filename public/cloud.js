@@ -111,8 +111,17 @@ const quadCloud = (() => {
       if (!snapshot)
         return { ...(await previewState()), needsProfile: true, identity: uid };
     }
+    if (["recommended","newest","following"].includes(viewKind)) {
+      snapshot.highlights = unwrap(await client.from("quad_highlights")
+        .select("id,uid,created,expires,audience,author:quad_profiles(name,handle,avatar_path)")
+        .order("id", { ascending: false }).limit(100));
+    }
+    if (viewKind === "profile" && Number(viewKey) !== snapshot.me) {
+      snapshot.closeFriend = !!unwrap(await client.from("quad_close_friends").select("target")
+        .eq("uid",snapshot.me).eq("target",Number(viewKey)).maybeSingle());
+    }
     const paths = [
-      ...new Set([...snapshot.posts.map((p) => p.image_path), ...snapshot.people.flatMap(p => [p.avatar_path,p.banner_path])].filter(Boolean)),
+      ...new Set([...snapshot.posts.map((p) => p.image_path), ...(snapshot.highlights || []).map(h => h.author?.avatar_path), ...snapshot.people.flatMap(p => [p.avatar_path,p.banner_path])].filter(Boolean)),
     ];
     const missing = paths.filter(
       (path) =>
@@ -132,6 +141,9 @@ const quadCloud = (() => {
     for (const person of snapshot.people) {
       person.avatarUrl = imageCache.get(person.avatar_path)?.url;
       person.bannerUrl = imageCache.get(person.banner_path)?.url;
+    }
+    for (const h of snapshot.highlights || []) {
+      if (h.author) h.author.avatarUrl = imageCache.get(h.author.avatar_path)?.url;
     }
     snapshot.identity = uid;
     snapshot.pageOffset = params.page_offset;
@@ -232,6 +244,40 @@ const quadCloud = (() => {
     }
     if (replaced.length) await photos.remove(replaced);
   }
+  async function storyPhoto(file) {
+    if (!file?.name) return null;
+    if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 5000000)
+      throw Error("Choose a JPG, PNG or WebP up to 5 MB.");
+    const image = await createImageBitmap(file);
+    try {
+      const canvas = document.createElement("canvas");
+      for (const size of [1200,900,600,400]) {
+        const scale = Math.min(1,size/Math.max(image.width,image.height));
+        canvas.width = Math.max(1,Math.round(image.width*scale));
+        canvas.height = Math.max(1,Math.round(image.height*scale));
+        canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+        const bytes = await (await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.78))).arrayBuffer();
+        if (bytes.byteLength <= 245760)
+          return "\\x" + Array.from(new Uint8Array(bytes), b=>b.toString(16).padStart(2,"0")).join("");
+      }
+      throw Error("Choose a smaller image.");
+    } finally { image.close(); }
+  }
+  async function readHighlight(id) {
+    const item = unwrap(await client.from("quad_highlights").select("body,photo").eq("id",id).maybeSingle());
+    if (!item) throw Error("This highlight is no longer available.");
+    if (item.photo) {
+      const bytes = Uint8Array.from(item.photo.slice(2).match(/../g), h=>parseInt(h,16));
+      const image = await new Promise((resolve,reject)=>{
+        const reader = new FileReader();
+        reader.onload = ()=>resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(new Blob([bytes],{type:"image/jpeg"}));
+      });
+      return {body:item.body,image};
+    }
+    return {body:item.body};
+  }
   async function toggle(table, values, enabled) {
     if (!enabled) {
       unwrap(await client.from(table).delete().match(values));
@@ -249,6 +295,18 @@ const quadCloud = (() => {
         return publish(d, state.identity);
       case "profile":
         return saveProfile(d, state);
+      case "new-highlight":
+        return unwrap(await client.from("quad_highlights").insert({
+          body:d.body.trim(),photo:await storyPhoto(d.photo),hours:Number(d.hours),audience:d.audience
+        }));
+      case "friend":
+        if (d.active) return unwrap(await client.from("quad_close_friends").insert({target:d.target}));
+        return unwrap(await client.from("quad_close_friends").delete().eq("uid",state.me).eq("target",d.target));
+      case "manage-item": {
+        const path = unwrap(await client.rpc("quad_manage_item",{kind:d.kind,item_id:d.id,operation:d.operation}));
+        if (path) await photos.remove([path]);
+        return;
+      }
       case "reply":
         return unwrap(
           await client
@@ -285,6 +343,8 @@ const quadCloud = (() => {
     }
   }
   return {
+    readHighlight,
+    archived: async () => unwrap(await client.rpc("quad_archive_items")),
     callbackError,
     load,
     previewState,

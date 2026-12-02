@@ -589,47 +589,48 @@ function comments(p) {
     "</section>"
   );
 }
-function highlightPosts() {
-  const authors = new Set();
-  return state.posts
-    .filter((p) => {
-      if (authors.has(p.uid)) return false;
-      authors.add(p.uid);
-      return true;
-    })
-    .slice(0, 12);
-}
-
+const liveHighlights = () => (state.highlights || []).filter(h => h.expires*1000>Date.now());
+const audienceNames = {public:"Public · STI Quad",private:"Private · Only me",close_friends:"Close friends"};
 function highlights() {
-  const items = highlightPosts()
-    .map((p, i) => {
-      const person = who(p.uid);
-      return `<button class="highlight shade-${i % 3}" ${act("highlight", attribute("pid", p.id))} aria-label="View ${esc(person.name)}’s latest post">
-      <span class="highlight-ring">${avatar(person)}</span><span class="highlight-name">${esc(person.name.split(" ")[0])}</span></button>`;
-    })
-    .join("");
-  return `<section class="highlights" aria-label="STI highlights"><h2>STI highlights</h2><div class="highlight-strip">
-    <button class="highlight add-highlight" ${act("new-post")} aria-label="Create a post"><span class="highlight-ring">${avatar(mine())}<i>${icon("plus", 13)}</i></span><span class="highlight-name">Add post</span></button>${items}</div></section>`;
+  if (!quadCloud) return "";
+  const items = liveHighlights().map((h,i)=>{
+    const person = h.author || who(h.uid);
+    return `<button class="highlight shade-${i%3}" ${act("highlight",attribute("pid",h.id))} aria-label="View highlight by ${esc(person.name)}"><span class="highlight-ring">${avatar(person)}</span><span class="highlight-name">${esc(person.name.split(" ")[0])}</span></button>`;
+  }).join("");
+  return `<section class="highlights" aria-label="STI highlights"><h2>STI highlights</h2><div class="highlight-strip"><button class="highlight add-highlight" ${act("new-highlight")}><span class="highlight-ring">${avatar(mine())}<i>${icon("plus",13)}</i></span><span class="highlight-name">Add highlight</span></button>${items}</div></section>`;
 }
-
-function showHighlight(pid) {
-  const posts = highlightPosts();
-  const index = posts.findIndex((post) => post.id === pid);
-  if (index < 0) return;
-  const p = posts[index],
-    person = who(p.uid);
-  const controls = (step, glyph, label) =>
-    `<button class="outline" ${act("highlight", attribute("pid", posts[index + step]?.id || 0))} ${posts[index + step] ? "" : "disabled"} aria-label="${label}">${icon(glyph, 18)}</button>`;
-  openModal(
-    "STI highlights",
-    `<div class="highlight-progress" aria-hidden="true">${posts.map((_, i) => `<i class="${i <= index ? "seen" : ""}"></i>`).join("")}</div>
-    <div class="highlight-author">${profileLink(person, avatar(person))}<div>${profileLink(person, esc(person.name), "person-name")}<small>@${esc(person.handle)} · ${timeAgo(p.created)}</small></div></div>
-    ${p.image ? `<img class="highlight-photo" src="${esc(p.image)}" alt="${esc(p.location || "Photo by " + person.name)}">` : ""}
-    <p class="highlight-copy">${prose(p.body)}</p>
-    <div class="highlight-controls">${controls(-1, "back", "Previous highlight")}<a class="primary" href="#post/${p.id}">View conversation</a>${controls(1, "arrow", "Next highlight")}</div>`,
-  );
+function manageButtons(kind,id,archived=false,expired=false) {
+  const button = (operation,label)=>`<button class="choice" ${act("manage-item",`data-kind="${kind}" data-pid="${id}" data-op="${operation}"`)}>${label}</button>`;
+  return (expired ? "" : button(archived?"restore":"archive",archived?"Restore":"Archive")) + button("delete","Delete");
 }
-
+async function showArchive() {
+  const items = await quadCloud.archived();
+  openModal("Your archive",items.length ? items.map(p=>`<section class="archive-item"><b>${p.kind==="post"?"Post":"Highlight"}</b><p>${esc(p.body || "Photo")}</p>${manageButtons(p.kind,p.item_id,true,p.expires && p.expires*1000<=Date.now())}</section>`).join("") : '<p>Your archive is empty.</p>');
+}
+async function showHighlight(pid) {
+  const all = liveHighlights(), index = all.findIndex(h=>h.id===pid);
+  if (index<0) return;
+  const h=all[index], person=h.author || who(h.uid);
+  openModal("STI highlights",`<div data-story="${pid}">Loading highlight…</div>`);
+  const item = await quadCloud.readHighlight(pid);
+  if (!modal.open || !modal.querySelector(`[data-story="${pid}"]`)) return;
+  if (h.expires*1000<=Date.now()) { close();return; }
+  const step = (i,label)=>all[i] ? `<button class="outline" ${act("highlight",attribute("pid",all[i].id))}>${label}</button>` : "";
+  openModal("STI highlights",`<div data-story="${pid}"><div class="highlight-author">${avatar(person)}<div><b>${esc(person.name)}</b><small>${audienceNames[h.audience]} · ${timeAgo(h.created)}</small></div></div>
+    ${item.image?`<img class="highlight-photo" src="${esc(item.image)}" alt="Highlight photo">`:""}<p class="highlight-copy">${prose(item.body)}</p>
+    <div class="highlight-controls">${step(index-1,"Previous")}${step(index+1,"Next")}</div>${h.uid===state.me?manageButtons("highlight",pid):""}</div>`);
+}
+let highlightExpiry;
+function scheduleHighlights() {
+  clearTimeout(highlightExpiry);
+  const active=liveHighlights(), openId=Number(modal.querySelector("[data-story]")?.dataset.story);
+  if (openId && !active.some(h=>h.id===openId)) close();
+  if (active.length) highlightExpiry=setTimeout(()=>{
+    const section=document.querySelector("section.highlights");
+    if (section) section.outerHTML=highlights();
+    scheduleHighlights();
+  },Math.max(1,Math.min(...active.map(h=>h.expires))*1000-Date.now()+10));
+}
 function composeSheet() {
   openModal(
     activeSpace() ? "Post in " + activeSpace() : "New post",
@@ -688,8 +689,8 @@ function main() {
         (p.id === state.me
           ? '<button class="outline" ' +
             act("edit-profile") +
-            ">Edit profile</button>"
-          : followBtn(p) +
+            ">Edit profile</button>" + (quadCloud ? `<button class="outline" ${act("archive-list")}>Archive</button>` : "")
+          : followBtn(p) + (quadCloud && state.me ? `<button class="outline" ${act("friend",attribute("uid",p.id))} aria-pressed="${!!state.closeFriend}">${state.closeFriend?"Remove close friend":"Add close friend"}</button>` : "") +
             '<a class="outline" href="#messages/' +
             p.id +
             '">' +
@@ -931,6 +932,7 @@ function messagesView(id) {
   );
 }
 function render() {
+  scheduleHighlights();
   header();
   navigation();
   main();
@@ -1082,6 +1084,7 @@ document.addEventListener("click", async (e) => {
       quadCloud &&
       !state.me &&
       [
+        "new-highlight",
         "new-post",
         "follow",
         "like",
@@ -1108,7 +1111,27 @@ document.addEventListener("click", async (e) => {
     } else if (a === "forgot-password") passwordForm(false);
     else if (a === "verify-form") verificationForm();
     else if (a === "close") close();
-    else if (a === "highlight") showHighlight(pid);
+    else if (a === "highlight") await showHighlight(pid);
+    else if (a === "new-highlight") openModal("New highlight",`<form id="highlight-form" class="stack-form">
+      <label>Highlight<textarea name="body" maxlength="1200" rows="3"></textarea></label>
+      <label>Photo<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <label>Visible for<select name="hours"><option value="1">1 hour</option><option value="12">12 hours</option><option selected value="24">24 hours</option></select></label>
+      <label>Who can see it?<select name="audience"><option value="public">Public · STI Quad members</option><option value="private">Private · Only me</option><option value="close_friends">Close friends</option></select></label>
+      <small>Add close friends from their student profiles.</small><p class="form-error" role="alert"></p><button class="primary">Share highlight</button></form>`);
+    else if (a === "archive-list") await showArchive();
+    else if (a === "friend") {
+      await update({action:"friend",target:Number(el.dataset.uid),active:!state.closeFriend});
+      render();
+    } else if (a === "manage-item") {
+      const kind=el.dataset.kind, operation=el.dataset.op;
+      if(operation==="delete" && !el.dataset.confirmed) {
+        openModal("Delete "+kind+"?",`<p>This permanently deletes your ${kind}.</p><button class="primary" ${act("manage-item",`data-kind="${kind}" data-pid="${pid}" data-op="delete" data-confirmed="1"`)}>Delete ${kind}</button> <button class="outline" ${act("close")}>Cancel</button>`);
+        return;
+      }
+      el.disabled=true;
+      await update({action:"manage-item",kind,id:pid,operation});
+      close();render();toast(operation==="delete"?"Deleted":operation==="restore"?"Restored":"Archived");
+    }
     else if (a === "tab") {
       feedTab = el.dataset.tab;
       if (quadCloud && state.me) await reloadTimeline();
@@ -1177,7 +1200,7 @@ document.addEventListener("click", async (e) => {
           p.uid +
           '">' +
           icon("user", 17) +
-          "View profile</a>",
+          "View profile</a>" + (quadCloud && p.uid===state.me ? manageButtons("post",pid) : ""),
       );
     } else if (a === "share") {
       const url = new URL(location.href);
@@ -1479,6 +1502,10 @@ document.addEventListener("submit", async (e) => {
       render();
       motion($(".posts .post"), "item-arrive");
       toast(space ? "Posted to " + space : "Posted to your campus feed");
+    } else if (form.id === "highlight-form") {
+      if (!data.body.trim() && !data.photo?.size) throw Error("Write something or choose a photo.");
+      await update({action:"new-highlight",...data});
+      close();render();toast("Highlight shared");
     } else if (form.id === "reply-form") {
       await update({
         action: "reply",
