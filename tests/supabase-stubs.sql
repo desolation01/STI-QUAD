@@ -1,0 +1,14 @@
+create role anon; create role authenticated;
+create schema auth; create schema storage; create schema realtime;
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+create table storage.objects(id bigint generated always as identity,bucket_id text,name text);
+create function storage.foldername(text) returns text[] language sql as $$select string_to_array($1,'/')$$;
+create table realtime.messages(extension text,topic text);
+create function realtime.topic() returns text language sql stable as $$select current_setting('realtime.topic',true)$$;
+create function realtime.send(jsonb,text,text,boolean) returns void language sql as $$select null::void$$;
+alter table storage.objects enable row level security; alter table realtime.messages enable row level security;
+grant usage on schema public,auth,storage,realtime to authenticated,anon;
+grant select,insert,delete on storage.objects to authenticated;
+grant select on realtime.messages to authenticated;

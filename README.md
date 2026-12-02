@@ -12,7 +12,7 @@ The previous SQLite prototype is available on localhost at `/?demo=1`. Its accou
 
 ## Supabase
 
-For a new Supabase project, apply `supabase/migrations/202612020001_quad.sql` once in the SQL Editor or with the Supabase CLI. The migration creates the Quad tables, private photo bucket, private Realtime channels, and row-level security policies. The original project already has this migration.
+For a new Supabase project, apply the SQL files in `supabase/migrations` in filename order. They create the Quad tables, private photo bucket, private Realtime channels, row-level security policies, and paginated timelines.
 
 Enable the Email provider and Confirm email in Authentication. Set the Site URL to the eventual production origin and allow the local development origin under Redirect URLs. For student email delivery, configure a transactional email provider through Supabase Auth’s SMTP settings. [Supabase SMTP documentation](https://supabase.com/docs/guides/auth/auth-smtp)
 
@@ -23,6 +23,10 @@ Verified students can read campus posts. Students control their own profiles, re
 Import the GitHub repository into Vercel. Add the two variables listed in `.env.example` to the target Vercel environments before building. The repository supplies `vercel.json`, the `npm run build` command, and the `dist` output directory. Use Node.js 22 or later.
 
 To inspect the production build locally, run `npm run build` and `python3 -m http.server 4173 --directory dist`, then open http://localhost:4173. The build includes the publishable client settings in `config.js`. Keep database passwords, JWT signing secrets, and service-role credentials outside the frontend.
+
+## Regression checks
+
+Run `sh tests/database.sh` with PostgreSQL 17 command-line tools on your PATH. It creates a temporary database cluster and checks verified membership, ownership, message and bookmark privacy, and pagination when unrelated students fill the feed.
 
 ## Assets
 

@@ -127,7 +127,11 @@ function timeAgo(ts) {
 }
 const route = () => {
   const [page = "feed", ...parts] = location.hash.slice(1).split("/");
-  return { page: page || "feed", id: decodeURIComponent(parts.join("/")) };
+  try {
+    return { page: page || "feed", id: decodeURIComponent(parts.join("/")) };
+  } catch {
+    return { page: "unavailable", id: "" };
+  }
 };
 function motion(element, name) {
   if (!element || matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -156,7 +160,7 @@ function update(data) {
     .then(async () => {
       if (quadCloud) {
         await quadCloud.action(data, state);
-        state = await quadCloud.load();
+        state = await loadState();
         return;
       }
       const r = await fetch("/api/action", {
@@ -171,6 +175,7 @@ function update(data) {
     .finally(() => {
       pending--;
       generation++;
+      if (refreshNeeded) queueMicrotask(flushRefresh);
     });
   mutations = task.catch(() => {});
   return task;
@@ -807,17 +812,14 @@ function main() {
         '>Sign in</button></div><section class="highlights"',
     );
   if (
-    quadCloud &&
-    state.more &&
-    quadCloud.canLoadMore &&
-    ["feed", "space", "explore", "profile", "search", "bookmarks"].includes(
-      page,
-    )
-  )
-    html +=
-      '<button class="outline older-posts" ' +
-      act("older-posts") +
-      ">Load older posts</button>";
+    quadCloud && state.identity &&
+    ["feed", "space", "explore", "profile", "search", "bookmarks"].includes(page)
+  ) {
+    if (state.pageOffset)
+      html += '<button class="outline older-posts" ' + act("newer-posts") + '>Newer posts</button>';
+    if (state.more)
+      html += '<button class="outline older-posts" ' + act("older-posts") + '>Older posts</button>';
+  }
   if (quadCloud && !state.me && page === "post") {
     html =
       heading("Conversation") +
@@ -1037,7 +1039,8 @@ async function openConversation() {
     )
   ) {
     await update({ action: "read", target: id });
-    render();
+    header();
+    navigation();
   }
   const log = $(".chat-log");
   if (log) log.scrollTop = log.scrollHeight;
@@ -1074,23 +1077,23 @@ document.addEventListener("click", async (e) => {
       else authForm(false);
       return;
     }
-    if (a === "older-posts") {
-      el.disabled = true;
-      el.setAttribute("aria-busy", "true");
-      quadCloud.loadMore();
+    if (a === "older-posts" || a === "newer-posts") {
+      const direction = a === "older-posts" ? 1 : -1;
+      quadCloud.page(direction);
       try {
-        state = await quadCloud.load();
-        main();
-      } finally {
-        el.disabled = false;
-        el.removeAttribute("aria-busy");
+        await reloadTimeline();
+        window.scrollTo(0, 0);
+      } catch (err) {
+        quadCloud.page(-direction);
+        throw err;
       }
     } else if (a === "forgot-password") passwordForm(false);
     else if (a === "close") close();
     else if (a === "highlight") showHighlight(pid);
     else if (a === "tab") {
       feedTab = el.dataset.tab;
-      main();
+      if (quadCloud && state.me) await reloadTimeline();
+      else main();
       motion($(".posts"), "view-arrive");
     } else if (a === "sort")
       openModal(
@@ -1113,7 +1116,8 @@ document.addEventListener("click", async (e) => {
       sorting = el.dataset.value;
       feedTab = "For you";
       close();
-      main();
+      if (quadCloud && state.me) await reloadTimeline();
+      else main();
     } else if (a === "follow") {
       el.disabled = true;
       el.setAttribute("aria-busy", "true");
@@ -1310,7 +1314,7 @@ document.addEventListener("click", async (e) => {
       const ownPosts = new Set(
         state.posts.filter((p) => p.uid === state.me).map((p) => p.id),
       );
-      const replies = state.replies
+      const replies = state.commentAlerts || state.replies
         .filter((r) => ownPosts.has(r.pid) && r.uid !== state.me)
         .slice(-8)
         .reverse();
@@ -1383,7 +1387,7 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target,
     data = Object.fromEntries(new FormData(form)),
-    btn = form.querySelector('button[type="submit"],button.primary');
+    btn = e.submitter || form.querySelector('button[type="submit"],button.primary');
   if (btn?.disabled) return;
   if (btn) {
     btn.disabled = true;
@@ -1427,6 +1431,8 @@ document.addEventListener("submit", async (e) => {
       attachment = "";
       draftCircle = "Campus Life";
       feedTab = "For you";
+      if (quadCloud && state.me && state.timelineKey !== JSON.stringify(timeline()))
+        state = await loadState();
       if (sheetOpen()) {
         close();
         location.hash = "feed";
@@ -1464,14 +1470,14 @@ document.addEventListener("submit", async (e) => {
         return;
       }
       if (!register) await quadCloud.login(data);
-      state = await quadCloud.load();
+      state = await loadState();
       close();
       render();
       if (state.needsProfile) profileSetup();
       else toast("Welcome, " + mine().name.split(" ")[0]);
     } else if (form.id === "claim-profile") {
       await quadCloud.claim(data.name, data.handle);
-      state = await quadCloud.load();
+      state = await loadState();
       close();
       render();
       toast("Profile created");
@@ -1515,19 +1521,12 @@ window.addEventListener("hashchange", async () => {
   close();
   const r = route();
   searchTerm = r.page === "search" ? r.id : "";
-  render();
-  window.scrollTo(0, 0);
-  motion($("#main"), "view-arrive");
   try {
-    if (
-      quadCloud &&
-      state.me &&
-      r.page === "post" &&
-      !state.posts.some((p) => p.id === Number(r.id))
-    ) {
-      state = await loadState();
-      main();
-    }
+    if (quadCloud && state.me && state.timelineKey !== JSON.stringify(timeline())) {
+      await reloadTimeline();
+    } else render();
+    window.scrollTo(0, 0);
+    motion($("#main"), "view-arrive");
     await openConversation();
   } catch (e) {
     toast(e.message);
@@ -1567,19 +1566,34 @@ sizeViewport();
 window.visualViewport?.addEventListener("resize", sizeViewport);
 window.addEventListener("resize", sizeViewport);
 let refreshing = false;
+let refreshNeeded = false;
 async function refresh() {
+  refreshNeeded = true;
+  return flushRefresh();
+}
+async function flushRefresh() {
+  if (!refreshNeeded) return;
   if (refreshing || pending || document.hidden || modal.open) return;
+  const editing = () => document.activeElement?.matches("textarea,input") &&
+    !document.activeElement.matches("#chat-form input");
+  if (editing()) return;
+  refreshNeeded = false;
   refreshing = true;
   try {
     const version = generation;
     const next = await loadState();
-    if (version !== generation) return;
+    if (version !== generation || pending || modal.open || editing()) {
+      refreshNeeded = true;
+      return;
+    }
     const current = route();
     if (JSON.stringify(next) === JSON.stringify(state)) return;
     const chatInput = $("#chat-form input"),
       chatDraft = chatInput?.value,
       focused = document.activeElement === chatInput;
-    if (document.activeElement?.matches("textarea,input") && !focused) return;
+    const log = $(".chat-log");
+    const scroll = log && log.scrollHeight - log.clientHeight - log.scrollTop > 40
+      ? log.scrollTop : null;
     state = next;
     render();
     if (current.page === "messages") {
@@ -1587,14 +1601,35 @@ async function refresh() {
         $("#chat-form input").value = chatDraft;
       if (focused) $("#chat-form input")?.focus();
       await openConversation();
+      if (scroll !== null && $(".chat-log")) $(".chat-log").scrollTop = scroll;
     }
   } catch {
   } finally {
     refreshing = false;
+    if (refreshNeeded) queueMicrotask(flushRefresh);
+  }
+}
+function timeline() {
+  const { page, id } = route();
+  if (page === "feed") return [feedTab === "Following" ? "following" :
+    sorting === "Recommended" ? "recommended" : "newest", ""];
+  if (["profile", "bookmarks", "space", "search", "post"].includes(page))
+    return [page, id];
+  return ["newest", ""];
+}
+async function reloadTimeline() {
+  const version = ++generation;
+  $("#main").setAttribute("aria-busy", "true");
+  $("#main").innerHTML = '<div class="loading-feed" role="status" aria-label="Loading posts"><div class="skeleton skeleton-title"></div><div class="skeleton skeleton-photo"></div></div>';
+  try {
+    const next = await loadState();
+    if (version === generation) state = next;
+  } finally {
+    if (version === generation) render();
   }
 }
 async function loadState() {
-  if (quadCloud) return quadCloud.load();
+  if (quadCloud) return quadCloud.load(...timeline());
   const r = await fetch("/api/state");
   if (!r.ok) throw Error("Could not reach the local server.");
   return r.json();
@@ -1630,17 +1665,10 @@ async function loadState() {
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) refresh();
       });
-      modal.addEventListener("close", refresh);
-      document.addEventListener("focusout", () => setTimeout(refresh, 120));
+      modal.addEventListener("close", flushRefresh);
+      document.addEventListener("focusout", () => setTimeout(flushRefresh, 120));
     } else setInterval(refresh, 3500);
   } catch (err) {
-    if (quadCloud && !state.me && page === "post") {
-      html =
-        heading("Conversation") +
-        '<section class="empty card"><h3>Sign in to view this post</h3><p>Campus conversations are shared with verified students.</p><button class="primary full" ' +
-        act("login-form") +
-        ">Sign in</button></section>";
-    }
     $("#main").setAttribute("aria-busy", "false");
     $("#main").innerHTML =
       '<div class="empty card"><h2>Unable to load Quad</h2><p>' +

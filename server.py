@@ -79,7 +79,7 @@ def objects(db, sql, params=()):
 
 class Handler(BaseHTTPRequestHandler):
     def respond(self, data, status=200, mime="application/json"):
-        raw = json.dumps(data).encode() if mime == "application/json" else data
+        raw = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length",str(len(raw)))

@@ -11,7 +11,8 @@ const quadCloud = (() => {
   const client = supabase.createClient(config.url, config.key);
   const photos = client.storage.from("quad-photos");
   const imageCache = new Map();
-  let windowSize = 50,
+  let pageOffset = 0,
+    timelineKey = "",
     preview,
     subscribedUser,
     channels = [],
@@ -40,6 +41,7 @@ const quadCloud = (() => {
     await Promise.all(old.map((c) => client.removeChannel(c)));
     if (!userId || userId !== subscribedUser) return;
     await client.realtime.setAuth();
+    if (userId !== subscribedUser) return;
     function notify() {
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => changed?.(), 180);
@@ -78,7 +80,13 @@ const quadCloud = (() => {
     if (error) throw friendlyProfileError(error);
   }
 
-  async function load() {
+  async function load(viewKind, viewKey) {
+    const key = JSON.stringify([viewKind, viewKey]);
+    if (timelineKey !== key) {
+      timelineKey = key;
+      pageOffset = 0;
+    }
+    const params = { view_kind: viewKind, view_key: viewKey, page_offset: pageOffset };
     const { session } = unwrap(await client.auth.getSession());
     if (!session) {
       imageCache.clear();
@@ -86,27 +94,19 @@ const quadCloud = (() => {
       return previewState();
     }
     const uid = session.user.id;
-    const pinned = /^#post\/(\d+)$/.exec(location.hash);
-    let snapshot = unwrap(
-      await client.rpc("quad_state", {
-        post_limit: windowSize,
-        pinned_post: pinned ? Number(pinned[1]) : null,
-      }),
-    );
+    const readTimeline = async () => unwrap(await client.rpc("quad_timeline", params));
+    let snapshot = await readTimeline();
     if (!snapshot) {
       const metadata = session.user.user_metadata;
-      if (metadata.quad_handle && metadata.quad_name) {
+      if (/^[a-z0-9_]{3,30}$/.test(metadata.quad_handle || "") &&
+          typeof metadata.quad_name === "string" &&
+          metadata.quad_name.trim().length > 0 && metadata.quad_name.trim().length <= 50) {
         try {
           await claim(metadata.quad_name, metadata.quad_handle);
         } catch (error) {
           if (!error.message.includes("already taken")) throw error;
         }
-        snapshot = unwrap(
-          await client.rpc("quad_state", {
-            post_limit: windowSize,
-            pinned_post: null,
-          }),
-        );
+        snapshot = await readTimeline();
       }
       if (!snapshot)
         return { ...(await previewState()), needsProfile: true, identity: uid };
@@ -130,11 +130,14 @@ const quadCloud = (() => {
     for (const post of snapshot.posts)
       post.image = imageCache.get(post.image_path)?.url || "";
     snapshot.identity = uid;
+    snapshot.pageOffset = params.page_offset;
+    snapshot.timelineKey = key;
     await subscribe(uid);
     return snapshot;
   }
 
   async function signup({ email, password, handle, name }) {
+    if (!name.trim()) throw Error("Enter a display name.");
     const data = unwrap(
       await client.auth.signUp({
         email: email.trim(),
@@ -158,7 +161,8 @@ const quadCloud = (() => {
   async function logout() {
     unwrap(await client.auth.signOut({ scope: "local" }));
     imageCache.clear();
-    windowSize = 50;
+    pageOffset = 0;
+    timelineKey = "";
     await subscribe(null);
   }
   async function publish(d, identity) {
@@ -256,11 +260,8 @@ const quadCloud = (() => {
       changed = onChange;
       identityChanged = onIdentity;
     },
-    loadMore() {
-      windowSize = Math.min(1000, windowSize + 50);
-    },
-    get canLoadMore() {
-      return windowSize < 1000;
+    page(direction) {
+      pageOffset = Math.max(0, pageOffset + direction * 50);
     },
     async reset(email) {
       unwrap(
