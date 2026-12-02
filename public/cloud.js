@@ -8,6 +8,8 @@ const quadCloud = (() => {
     new URLSearchParams(location.search).has("demo");
   if (!config || localDemo) return null;
 
+  const callbackError = [location.search.slice(1), location.hash.slice(1)]
+    .some((value) => new URLSearchParams(value).has("error"));
   const client = supabase.createClient(config.url, config.key);
   const photos = client.storage.from("quad-photos");
   const imageCache = new Map();
@@ -249,6 +251,7 @@ const quadCloud = (() => {
     }
   }
   return {
+    callbackError,
     load,
     previewState,
     signup,
@@ -256,6 +259,13 @@ const quadCloud = (() => {
     logout,
     claim,
     action,
+    async resendVerification(email) {
+      unwrap(await client.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: { emailRedirectTo: location.origin + "/" },
+      }));
+    },
     watch(onChange, onIdentity) {
       changed = onChange;
       identityChanged = onIdentity;

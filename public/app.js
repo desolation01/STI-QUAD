@@ -992,6 +992,12 @@ function authForm(register) {
 function profileFields() {
   return '<label>Display name<input name="name" maxlength="50" autocomplete="name" required></label><label>Username<input name="handle" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" autocomplete="username" required></label>';
 }
+function verificationForm(email = "") {
+  openModal(
+    "Verify your email",
+    `<form id="resend-confirmation" class="stack-form"><p class="dialog-note">Open the confirmation link in your inbox to finish registration. You can request a fresh link below.</p><label>Email<input name="email" type="email" value="${esc(email)}" autocomplete="email" required></label><p class="form-error" role="status"></p><button class="outline" type="submit">Resend confirmation</button></form><button class="primary full" ${act("login-form")}>Sign in</button>`,
+  );
+}
 function profileSetup() {
   openModal(
     "Finish your profile",
@@ -1046,6 +1052,11 @@ async function openConversation() {
   if (log) log.scrollTop = log.scrollHeight;
 }
 document.addEventListener("click", async (e) => {
+  if (e.target.closest("a.skip")) {
+    e.preventDefault();
+    $("#main").focus();
+    return;
+  }
   const el = e.target.closest("[data-act]");
   if (!el) {
     if (e.target === modal) close();
@@ -1088,6 +1099,7 @@ document.addEventListener("click", async (e) => {
         throw err;
       }
     } else if (a === "forgot-password") passwordForm(false);
+    else if (a === "verify-form") verificationForm();
     else if (a === "close") close();
     else if (a === "highlight") showHighlight(pid);
     else if (a === "tab") {
@@ -1463,10 +1475,7 @@ document.addEventListener("submit", async (e) => {
     } else if (form.id === "cloud-auth") {
       const register = form.dataset.mode === "register";
       if (register && (await quadCloud.signup(data))) {
-        openModal(
-          "Verify your email",
-          `<p class="dialog-note">Follow the confirmation link sent to ${esc(data.email)}, then sign in with your email and password.</p><button class="primary full" ${act("login-form")}>Sign in</button>`,
-        );
+        verificationForm(data.email);
         return;
       }
       if (!register) await quadCloud.login(data);
@@ -1475,6 +1484,9 @@ document.addEventListener("submit", async (e) => {
       render();
       if (state.needsProfile) profileSetup();
       else toast("Welcome, " + mine().name.split(" ")[0]);
+    } else if (form.id === "resend-confirmation") {
+      await quadCloud.resendVerification(data.email);
+      form.querySelector(".form-error").textContent = "Check your inbox for a new confirmation link.";
     } else if (form.id === "claim-profile") {
       await quadCloud.claim(data.name, data.handle);
       state = await loadState();
@@ -1506,6 +1518,10 @@ document.addEventListener("submit", async (e) => {
       toast("Profile updated");
     }
   } catch (err) {
+    if (form.id === "cloud-auth" && err.code === "email_not_confirmed") {
+      verificationForm(data.email);
+      return;
+    }
     const field = form.querySelector(".form-error");
     if (field) field.textContent = err.message;
     else toast(err.message);
@@ -1637,6 +1653,11 @@ async function loadState() {
 (async () => {
   try {
     state = await loadState();
+    if (quadCloud?.callbackError) {
+      history.replaceState(null, "", location.pathname);
+      openModal("Email link unavailable",
+        `<p class="dialog-note">This email link has expired or has already been used. Request a new link to continue.</p><button class="primary full" ${act("verify-form")}>Get a confirmation link</button><button class="outline full" ${act("forgot-password")}>Reset password</button>`);
+    }
     searchTerm = route().page === "search" ? route().id : "";
     render();
     if (state.needsProfile && !modal.open) profileSetup();
