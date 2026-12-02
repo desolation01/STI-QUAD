@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+data/
+__pycache__/
+node_modules/
+dist/
+.vercel/
+supabase/.temp/
+.DS_Store

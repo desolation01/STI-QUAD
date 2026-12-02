@@ -1,0 +1,276 @@
+"use strict";
+
+// Only the project URL and publishable key enter the browser bundle.
+const quadCloud = (() => {
+  const config = window.QUAD_CONFIG;
+  const localDemo =
+    ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) &&
+    new URLSearchParams(location.search).has("demo");
+  if (!config || localDemo) return null;
+
+  const client = supabase.createClient(config.url, config.key);
+  const photos = client.storage.from("quad-photos");
+  const imageCache = new Map();
+  let windowSize = 50,
+    preview,
+    subscribedUser,
+    channels = [],
+    changed,
+    identityChanged;
+  let refreshTimer;
+  const unwrap = ({ data, error }) => {
+    if (error) throw error;
+    return data;
+  };
+
+  async function previewState() {
+    if (!preview) {
+      const r = await fetch("/preview.json");
+      if (!r.ok) throw Error("Could not load the campus preview.");
+      preview = await r.json();
+    }
+    return preview;
+  }
+
+  async function subscribe(userId) {
+    if (subscribedUser === userId) return;
+    subscribedUser = userId;
+    const old = channels;
+    channels = [];
+    await Promise.all(old.map((c) => client.removeChannel(c)));
+    if (!userId || userId !== subscribedUser) return;
+    await client.realtime.setAuth();
+    function notify() {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => changed?.(), 180);
+    }
+    for (const topic of ["quad:feed", "quad:user:" + userId]) {
+      const channel = client
+        .channel(topic, { config: { private: true } })
+        .on("broadcast", { event: "changed" }, notify)
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") notify();
+        });
+      channels.push(channel);
+    }
+  }
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY")
+      setTimeout(
+        () => window.dispatchEvent(new Event("quad-password-recovery")),
+        0,
+      );
+    if (event === "SIGNED_OUT" || event === "SIGNED_IN") {
+      setTimeout(() => identityChanged?.(session?.user.id || null), 0);
+    }
+  });
+
+  function friendlyProfileError(error) {
+    if (error.code === "23505")
+      return Error("That username is already taken. Choose another.");
+    return error;
+  }
+
+  async function claim(name, handle) {
+    const { error } = await client
+      .from("quad_profiles")
+      .insert({ name: name.trim(), handle: handle.trim().toLowerCase() });
+    if (error) throw friendlyProfileError(error);
+  }
+
+  async function load() {
+    const { session } = unwrap(await client.auth.getSession());
+    if (!session) {
+      imageCache.clear();
+      await subscribe(null);
+      return previewState();
+    }
+    const uid = session.user.id;
+    const pinned = /^#post\/(\d+)$/.exec(location.hash);
+    let snapshot = unwrap(
+      await client.rpc("quad_state", {
+        post_limit: windowSize,
+        pinned_post: pinned ? Number(pinned[1]) : null,
+      }),
+    );
+    if (!snapshot) {
+      const metadata = session.user.user_metadata;
+      if (metadata.quad_handle && metadata.quad_name) {
+        try {
+          await claim(metadata.quad_name, metadata.quad_handle);
+        } catch (error) {
+          if (!error.message.includes("already taken")) throw error;
+        }
+        snapshot = unwrap(
+          await client.rpc("quad_state", {
+            post_limit: windowSize,
+            pinned_post: null,
+          }),
+        );
+      }
+      if (!snapshot)
+        return { ...(await previewState()), needsProfile: true, identity: uid };
+    }
+    const paths = [
+      ...new Set(snapshot.posts.map((p) => p.image_path).filter(Boolean)),
+    ];
+    const missing = paths.filter(
+      (path) =>
+        !imageCache.has(path) || imageCache.get(path).until < Date.now(),
+    );
+    if (missing.length) {
+      const signed = unwrap(await photos.createSignedUrls(missing, 3600));
+      for (const file of signed)
+        if (file.signedUrl)
+          imageCache.set(file.path, {
+            url: file.signedUrl,
+            until: Date.now() + 3300000,
+          });
+    }
+    for (const post of snapshot.posts)
+      post.image = imageCache.get(post.image_path)?.url || "";
+    snapshot.identity = uid;
+    await subscribe(uid);
+    return snapshot;
+  }
+
+  async function signup({ email, password, handle, name }) {
+    const data = unwrap(
+      await client.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          emailRedirectTo: location.origin + "/",
+          data: {
+            quad_handle: handle.toLowerCase().trim(),
+            quad_name: name.trim(),
+          },
+        },
+      }),
+    );
+    return !data.session;
+  }
+  async function login({ email, password }) {
+    unwrap(
+      await client.auth.signInWithPassword({ email: email.trim(), password }),
+    );
+  }
+  async function logout() {
+    unwrap(await client.auth.signOut({ scope: "local" }));
+    imageCache.clear();
+    windowSize = 50;
+    await subscribe(null);
+  }
+  async function publish(d, identity) {
+    let path = "";
+    if (d.image) {
+      const blob = await (await fetch(d.image)).blob();
+      const ext = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      }[blob.type];
+      if (!ext || blob.size > 5000000)
+        throw Error("Choose a JPG, PNG, or WebP under 5 MB.");
+      path = identity + "/" + crypto.randomUUID() + "." + ext;
+      unwrap(
+        await photos.upload(path, blob, {
+          upsert: false,
+          contentType: blob.type,
+        }),
+      );
+    }
+    const result = await client
+      .from("quad_posts")
+      .insert({ body: d.body.trim(), circle: d.circle, image_path: path });
+    // A committed post protects its image from removal under the Storage policy.
+    if (result.error && path) await photos.remove([path]);
+    unwrap(result);
+  }
+  async function toggle(table, values, enabled) {
+    if (!enabled) {
+      unwrap(await client.from(table).delete().match(values));
+      return;
+    }
+    const { error } = await client.from(table).insert(values);
+    if (error && error.code !== "23505") throw error;
+  }
+  async function action(d, state) {
+    if (d.action === "logout") return logout();
+    if (!state.identity || !state.me)
+      throw Error("Sign in with your verified student account first.");
+    switch (d.action) {
+      case "post":
+        return publish(d, state.identity);
+      case "profile":
+        return unwrap(
+          await client
+            .from("quad_profiles")
+            .update({ name: d.name, major: d.major, bio: d.bio })
+            .eq("id", state.me),
+        );
+      case "reply":
+        return unwrap(
+          await client
+            .from("quad_replies")
+            .insert({ pid: d.pid, body: d.body }),
+        );
+      case "message":
+        return unwrap(
+          await client
+            .from("quad_messages")
+            .insert({ recipient: d.target, body: d.body }),
+        );
+      case "read":
+        return unwrap(
+          await client
+            .from("quad_messages")
+            .update({ seen: true })
+            .eq("recipient", state.me)
+            .eq("sender", d.target)
+            .eq("seen", false),
+        );
+      case "like":
+      case "save":
+      case "repost":
+        return toggle(
+          "quad_reactions",
+          { pid: d.pid, kind: d.action },
+          d.active,
+        );
+      case "follow":
+        return toggle("quad_follows", { target: d.target }, d.active);
+      default:
+        throw Error("Unknown action.");
+    }
+  }
+  return {
+    load,
+    previewState,
+    signup,
+    login,
+    logout,
+    claim,
+    action,
+    watch(onChange, onIdentity) {
+      changed = onChange;
+      identityChanged = onIdentity;
+    },
+    loadMore() {
+      windowSize = Math.min(1000, windowSize + 50);
+    },
+    get canLoadMore() {
+      return windowSize < 1000;
+    },
+    async reset(email) {
+      unwrap(
+        await client.auth.resetPasswordForEmail(email, {
+          redirectTo: location.origin + "/",
+        }),
+      );
+    },
+    async setPassword(password) {
+      unwrap(await client.auth.updateUser({ password }));
+    },
+  };
+})();

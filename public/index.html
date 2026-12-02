@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#121214" />
+    <title>STI Quad · Campus Feed</title>
+    <link rel="icon" href="/assets/sti-logo.png" type="image/png" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script defer src="/config.js"></script>
+    <script defer src="/vendor/supabase-2.120.0.js"></script>
+    <script defer src="/cloud.js"></script>
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <a href="#main" class="skip">Skip to feed</a>
+    <header id="header"></header>
+    <div class="layout">
+      <aside id="sidebar"></aside>
+      <main id="main" tabindex="-1" aria-busy="true">
+        <div
+          class="loading-feed"
+          role="status"
+          aria-label="Loading campus feed"
+        >
+          <div class="skeleton skeleton-title"></div>
+          <div class="skeleton-stories" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="skeleton skeleton-line"></div>
+          <div class="skeleton skeleton-photo"></div>
+          <div class="skeleton skeleton-line"></div>
+        </div>
+      </main>
+      <aside id="rail"></aside>
+    </div>
+    <nav id="mobile-nav" aria-label="Mobile navigation"></nav>
+    <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

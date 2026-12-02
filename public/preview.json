@@ -1,0 +1,231 @@
+{
+  "me": 0,
+  "people": [
+    {
+      "id": 1,
+      "name": "Maya Chen",
+      "handle": "mayachen",
+      "avatar": "maya",
+      "major": "Architecture",
+      "bio": "Always looking for a new angle on campus.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 2,
+      "name": "Leo Santos",
+      "handle": "leosantos",
+      "avatar": "leo",
+      "major": "Computer Science",
+      "bio": "Code, coffee, and occasionally a full night of sleep.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 3,
+      "name": "Nina Patel",
+      "handle": "ninap",
+      "avatar": "nina",
+      "major": "Fine Arts",
+      "bio": "Sketchbook in one hand, coffee in the other.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 4,
+      "name": "Jordan Reyes",
+      "handle": "jreyes",
+      "avatar": "jordan",
+      "major": "Campus Radio",
+      "bio": "On the air and around the quad.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 5,
+      "name": "Ava Williams",
+      "handle": "avaw",
+      "avatar": "ava",
+      "major": "Film Studies",
+      "bio": "Collecting stories between classes.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 6,
+      "name": "Sam Rivera",
+      "handle": "samrivera",
+      "avatar": "sam",
+      "major": "Engineering",
+      "bio": "Making things with friends.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 7,
+      "name": "Kai Morgan",
+      "handle": "kaim",
+      "avatar": "kai",
+      "major": "Music",
+      "bio": "Find me in the practice room.",
+      "guest": 0,
+      "following": 0,
+      "followers": 0,
+      "follows": 0
+    },
+    {
+      "id": 0,
+      "name": "Guest",
+      "handle": "guest",
+      "avatar": "mia",
+      "major": "Student",
+      "bio": "",
+      "guest": true,
+      "following": false,
+      "followers": 0,
+      "follows": 0
+    }
+  ],
+  "posts": [
+    {
+      "id": 1,
+      "uid": 1,
+      "body": "Blue skies over STI Global City between classes. What’s your favorite spot on campus? 💙💛",
+      "circle": "Campus Life",
+      "image": "/assets/sti-global-city.jpg",
+      "location": "STI College Global City",
+      "created": 1796217676,
+      "likes": 6,
+      "reposts": 1,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    },
+    {
+      "id": 2,
+      "uid": 2,
+      "body": "Anyone else in their “one more coffee and I’ll understand this” era? Putting together a study group for finals this Thursday. ☕ #StudyGroup",
+      "circle": "Study Hall",
+      "image": "",
+      "location": "",
+      "created": 1796216356,
+      "likes": 3,
+      "reposts": 0,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    },
+    {
+      "id": 3,
+      "uid": 3,
+      "body": "Bring a sketchbook to the courtyard tomorrow! A few of us are doing a lunchtime sketch swap. All skill levels welcome. #SketchClub",
+      "circle": "Creative Corner",
+      "image": "",
+      "location": "",
+      "created": 1796215216,
+      "likes": 2,
+      "reposts": 0,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    },
+    {
+      "id": 4,
+      "uid": 4,
+      "body": "After Hours is back this Friday. Join Campus Radio for open decks and live sets at the Student Union. Doors at 6! #AfterHours",
+      "circle": "Campus Events",
+      "image": "",
+      "location": "",
+      "created": 1796213476,
+      "likes": 2,
+      "reposts": 0,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    },
+    {
+      "id": 5,
+      "uid": 5,
+      "body": "A quiet aisle, a good book, and an afternoon with no deadlines. Found my favorite study spot. #LibraryFinds",
+      "circle": "Study Hall",
+      "image": "/assets/library.jpg",
+      "location": "Campus Library",
+      "created": 1796208316,
+      "likes": 0,
+      "reposts": 0,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    },
+    {
+      "id": 6,
+      "uid": 6,
+      "body": "First full lecture of the week. Who else is taking the design elective this term?",
+      "circle": "Study Hall",
+      "image": "/assets/campus.jpg",
+      "location": "",
+      "created": 1796207116,
+      "likes": 0,
+      "reposts": 0,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    },
+    {
+      "id": 7,
+      "uid": 7,
+      "body": "From first-year orientation to this. Congrats to everyone crossing the stage! 🎓 #CampusLife",
+      "circle": "Campus Life",
+      "image": "/assets/quad.jpg",
+      "location": "",
+      "created": 1796204116,
+      "likes": 0,
+      "reposts": 0,
+      "liked": 0,
+      "saved": 0,
+      "reposted": 0
+    }
+  ],
+  "circles": [
+    "Campus Life",
+    "Study Hall",
+    "Creative Corner",
+    "Campus Events"
+  ],
+  "replies": [
+    {
+      "id": 1,
+      "uid": 3,
+      "pid": 1,
+      "body": "My favorite spot to sketch between classes!",
+      "created": 1796218096
+    },
+    {
+      "id": 2,
+      "uid": 6,
+      "pid": 1,
+      "body": "The light out there today was so good.",
+      "created": 1796218316
+    }
+  ],
+  "reposts": [
+    {
+      "uid": 3,
+      "pid": 1,
+      "created": 1796218116
+    }
+  ],
+  "messages": []
+}
