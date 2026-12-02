@@ -33,8 +33,12 @@ end$$;
 
 -- The first post remains reachable after a busy feed moves it off page one.
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
-insert into quad_posts(body,circle)
-  select 'Newer post ' || n,'Campus Life' from generate_series(1,60) n;
+reset role;
+select set_config('request.jwt.claim.sub','',false);
+insert into quad_posts(uid,body,circle)
+  select p.id,'Newer post ' || n,'Campus Life' from generate_series(1,60) n
+  cross join quad_profiles p where p.owner='00000000-0000-0000-0000-000000000003';
+set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 insert into quad_follows(target) select id from quad_profiles where handle='student_a';
 insert into quad_reactions(pid,kind) values(1,'repost');
@@ -164,3 +168,16 @@ do $$begin
   if quad_timeline('space','Campus Life',0)->'posts' @> '[{"body":"From Study Hall"}]' then
     raise exception 'Post appeared in the wrong space'; end if;
 end $$;
+
+-- This account has already posted once. The seventh post must roll back.
+insert into quad_posts(body,circle) select 'limit test ' || n,'Study Hall' from generate_series(1,5) n;
+do $$begin
+  insert into quad_posts(body,circle) values('over budget','Study Hall');
+  raise exception 'Post limit missing';
+exception when sqlstate 'PT429' then null; end $$;
+update quad_profiles set bio='Other actions remain available' where id=quad_me();
+reset role;
+update quad_private.action_limits set started_at=now()-interval '61 seconds'
+where account_id='00000000-0000-0000-0000-000000000006' and action='quad_posts';
+set role authenticated;
+insert into quad_posts(body,circle) values('Window reopened','Study Hall');

@@ -35,3 +35,5 @@ The load test covers paginated feeds, posts, private messages, and hosted Realti
 ## Assets
 
 The STI logo and Global City campus photograph come from the [STI College website](https://www.sti.edu/) and its [Global City campus page](https://www.sti.edu/campuses/globalcity). Other sample photographs are from Unsplash. Sample portraits are from Random User. DM Sans and the pinned Supabase browser client include their licenses in `public/assets` and `public/vendor`.
+
+Supabase enforces per-account write limits of 6 posts, 20 replies, 40 chat messages, 90 reactions, 30 follow changes and 10 profile edits per minute. Photo uploads have a separate allowance of 10 per 10 minutes. Counters are shared across devices.
