@@ -684,7 +684,7 @@ function main() {
       ? empty("user", "Profile unavailable", "Choose a student from Explore.")
       : heading(p.id === state.me ? "My Profile" : "Student Profile") +
         '<section class="card profile-card"><div class="cover">' + (p.bannerUrl ? '<img src="' + esc(p.bannerUrl) + '" alt="Profile banner">' : '') + '</div><div class="profile-content">' +
-        avatar(p, "large") +
+        '<div class="profile-header-row">' + avatar(p, "large") +
         '<div class="profile-actions">' +
         (p.id === state.me
           ? '<button class="outline" ' +
@@ -696,7 +696,7 @@ function main() {
             '">' +
             icon("messages", 16) +
             " Message</a>") +
-        "</div><h2>" +
+        "</div></div><h2>" +
         esc(p.name) +
         "</h2><small>@" +
         esc(p.handle) +
